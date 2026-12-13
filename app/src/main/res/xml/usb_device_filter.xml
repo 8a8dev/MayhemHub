@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Devices that launch MayhemHub when plugged in. Choosing "always open with
+     MayhemHub" in the system prompt also grants USB permission without asking again. -->
+<resources>
+    <!-- PortaPack running Mayhem (CDC ACM serial) -->
+    <usb-device vendor-id="7504" product-id="24600" />
+    <!-- HackRF One in HackRF mode (so the app can explain how to switch) -->
+    <usb-device vendor-id="7504" product-id="24713" />
+</resources>
