@@ -41,10 +41,12 @@ The PortaPack with HackRF consumes significant power (**~500mA**). When active o
 ## 🛠️ Getting Started & Installation
 
 ### Option 1: Quick Install via Available APK 
-You can obtain a production-ready APK directly from releases:
-1.  Visit https://github.com/IndulgeinDotNet/MayhemHub/releases/tag/APK
-2.  Download APK
+Grab the newest APK from the releases page:
+1.  Visit **[Latest release](https://github.com/8a8dev/MayhemHub/releases/latest)**
+2.  Download the `MayhemHub-*.apk` file and open it on your phone (allow installing from your browser/file manager if asked)
 3.  Enjoy.
+
+> Upgrading from v.01? Uninstall the old MayhemHub first; the APKs are signed with different keys.
 
 ### Option 2: Build from Source (Gradle)
 1. Open the project folder in **Android Studio** (or install the Android SDK and set `ANDROID_HOME`).
