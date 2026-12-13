@@ -28,6 +28,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +57,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -71,7 +73,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -108,6 +114,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private lateinit var rx: RxCoalescer
     private lateinit var polyfill: String
+    private lateinit var nativeUi: String
     private var destroyed = false
 
     private var ui by mutableStateOf(UiState())
@@ -119,6 +126,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         polyfill = assets.open("webserial-polyfill.js").bufferedReader().use { it.readText() }
+        nativeUi = assets.open("native-ui.js").bufferedReader().use { it.readText() }
         rx = RxCoalescer(post = { mainHandler.post(it) }, deliver = ::deliverToPage)
         bridge = UsbSerialBridge(this, usbListener).also { it.register() }
         webView = createWebView()
@@ -271,7 +279,9 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun createWebView(): WebView = WebView(this).apply {
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
-        setBackgroundColor(android.graphics.Color.parseColor("#1C1B1F"))
+        setBackgroundColor(android.graphics.Color.parseColor("#0A0B11")) // hackrf.app's background
+        overScrollMode = android.view.View.OVER_SCROLL_NEVER
+        isHorizontalScrollBarEnabled = false
         settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -282,6 +292,9 @@ class MainActivity : ComponentActivity() {
             loadWithOverviewMode = true
             useWideViewPort = true
             offscreenPreRaster = true
+            setSupportZoom(false)
+            builtInZoomControls = false
+            displayZoomControls = false
         }
 
         addJavascriptInterface(SerialJsInterface(), "AndroidSerial")
@@ -290,7 +303,10 @@ class MainActivity : ComponentActivity() {
         // one-time `"serial" in navigator` check sees it. Older WebViews fall back
         // to injecting as early as the page lifecycle allows.
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            runCatching { WebViewCompat.addDocumentStartJavaScript(this, polyfill, setOf(APP_ORIGIN)) }
+            runCatching {
+                WebViewCompat.addDocumentStartJavaScript(this, polyfill, setOf(APP_ORIGIN))
+                WebViewCompat.addDocumentStartJavaScript(this, nativeUi, setOf(APP_ORIGIN))
+            }
                 .onFailure { Log.w(TAG, "Document-start injection unavailable", it) }
         }
 
@@ -337,7 +353,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun isAppUri(uri: Uri): Boolean =
-        uri.scheme == "https" && (uri.host == APP_HOST || uri.host?.endsWith(".$APP_HOST") == true)
+        uri.scheme == "https" && uri.host == APP_HOST
 
     /**
      * Belt and braces: also inject during page load. The script is idempotent, so this
@@ -345,7 +361,8 @@ class MainActivity : ComponentActivity() {
      */
     private fun injectFallback(view: WebView, url: String?) {
         if (url == null || !isAppUri(Uri.parse(url))) return
-        view.evaluateJavascript(polyfill, null) // idempotent
+        view.evaluateJavascript(polyfill, null) // both idempotent
+        view.evaluateJavascript(nativeUi, null)
     }
 
     private fun loadApp() {
@@ -437,7 +454,7 @@ class MainActivity : ComponentActivity() {
 
 // ---------------------------------------------------------------------- UI
 
-private val Green = Color(0xFF66BB6A)
+private val Green = Color(0xFF00A96E)
 private val Amber = Color(0xFFFFB300)
 private val Red = Color(0xFFE57373)
 
@@ -496,8 +513,9 @@ private fun MainScreen(
         "hackrf" -> InfoDialog("HackRF mode", HACKRF_MODE_HELP) { dialog = null }
         "about" -> InfoDialog(
             "MayhemHub ${BuildConfig.VERSION_NAME}",
-            "Android companion for the Mayhem web controller (hackrf.app), bridging " +
-                "USB OTG serial into the page's Web Serial API.\n\nPorted to Android by IndulgeInDotNet.",
+            "Control your HackRF / PortaPack running Mayhem straight from your phone over USB OTG.\n\n" +
+                "Made by 8a8dev.",
+            link = "Visit 8a8.dev" to MADE_BY_URL,
         ) { dialog = null }
     }
 }
@@ -525,12 +543,12 @@ private fun StatusBar(
         LinkState.NO_DEVICE -> null
     }
     var menuOpen by remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
 
+    Column(Modifier.background(MaterialTheme.colorScheme.surface).windowInsetsPadding(WindowInsets.statusBars)) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
-            .windowInsetsPadding(WindowInsets.statusBars)
             .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -575,11 +593,23 @@ private fun StatusBar(
                 Icon(Icons.Default.MoreVert, contentDescription = "More")
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(text = { Text("Reload page") }, onClick = { menuOpen = false; onReload() })
+                DropdownMenuItem(text = { Text("Reload") }, onClick = { menuOpen = false; onReload() })
                 DropdownMenuItem(text = { Text("Power / brownout help") }, onClick = { menuOpen = false; onShowPowerHelp() })
+                HorizontalDivider()
+                // The links from hackrf.app's (hidden) website header.
+                LINKS.forEach { (label, url) ->
+                    DropdownMenuItem(text = { Text(label) }, onClick = { menuOpen = false; uriHandler.openUri(url) })
+                }
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text("Made by 8a8dev", color = MaterialTheme.colorScheme.primary) },
+                    onClick = { menuOpen = false; uriHandler.openUri(MADE_BY_URL) },
+                )
                 DropdownMenuItem(text = { Text("About") }, onClick = { menuOpen = false; onShowAbout() })
             }
         }
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -590,9 +620,11 @@ private fun Loading() {
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("MayhemHub", color = MaterialTheme.colorScheme.onBackground, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(24.dp))
             CircularProgressIndicator()
-            Spacer(Modifier.height(16.dp))
-            Text("Loading hackrf.app…", color = MaterialTheme.colorScheme.onBackground)
+            Spacer(Modifier.height(24.dp))
+            MadeBy()
         }
     }
 }
@@ -616,15 +648,49 @@ private fun PageError(message: String, onRetry: () -> Unit) {
     }
 }
 
+/** "Made by 8a8dev" – tapping it opens 8a8.dev. */
 @Composable
-private fun InfoDialog(title: String, body: String, onDismiss: () -> Unit) {
+private fun MadeBy() {
+    val uriHandler = LocalUriHandler.current
+    Text(
+        buildAnnotatedString {
+            withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) { append("Made by ") }
+            withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)) { append("8a8dev") }
+        },
+        fontSize = 13.sp,
+        modifier = Modifier
+            .clickable { uriHandler.openUri(MADE_BY_URL) }
+            .padding(8.dp),
+    )
+}
+
+@Composable
+private fun InfoDialog(
+    title: String,
+    body: String,
+    link: Pair<String, String>? = null,
+    onDismiss: () -> Unit,
+) {
+    val uriHandler = LocalUriHandler.current
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+        dismissButton = link?.let { (label, url) ->
+            { TextButton(onClick = { uriHandler.openUri(url) }) { Text(label) } }
+        },
         title = { Text(title) },
         text = { Text(body, fontSize = 14.sp, lineHeight = 20.sp) },
     )
 }
+
+private const val MADE_BY_URL = "https://8a8.dev"
+
+private val LINKS = listOf(
+    "Mayhem wiki" to "https://wiki.hackrf.app",
+    "Firmware releases" to "https://release.hackrf.app",
+    "Discord" to "https://discord.hackrf.app",
+    "MayhemHub on GitHub" to "https://github.com/8a8dev/MayhemHub",
+)
 
 private const val POWER_HELP =
     "If the PortaPack screen goes white, it squeals, or it freezes when you use the controls, " +

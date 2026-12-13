@@ -1,5 +1,7 @@
 # MayhemHub Android 
 
+Made by **[8a8dev](https://8a8.dev)** · [Download the latest APK](https://github.com/8a8dev/MayhemHub/releases/latest)
+
 I couldnt get the browser to pick up the portapack on the web (hackrf.app) on my android, so instead i made an apk to utilize the existing usbserialbridge and it works perfectly* <---- *kinda but it works lol.
 
 MayhemHub is a custom, high-performance Android companion application designed to bridge native Android USB OTG Serial connections directly with the web-based HackRF and PortaPack Mayhem firmware controller interface ([hackrf.app](https://hackrf.app)).
@@ -14,6 +16,7 @@ This app wraps the web-based remote control panel inside a custom Jetpack Compos
 * **Low-latency data path**: a dedicated high-priority read thread hands every USB packet to the page immediately; bursts are coalesced only while the UI thread is busy, so there is never an artificial delay. Writes are queued on their own USB thread so the page never blocks on a transfer.
 * **Spec-compatible Web Serial polyfill**: `navigator.serial` is installed *before* hackrf.app's scripts run (document-start injection), with real `connect`/`disconnect` events, synchronous `getInfo()`, `getSignals()`/`setSignals()`, and correct close/re-open behaviour.
 * **Plug and play**: plugging in the PortaPack can launch MayhemHub, and the page auto-connects once USB permission is granted (tick *"Always open MayhemHub"* to skip the prompt next time). Unplugging is detected instantly.
+* **Feels like a native app**: hackrf.app's website header, footer and welcome banner are hidden, zoom / text-selection / overscroll are off, and the native bar uses the page's own colours. The site's links (wiki, firmware releases, Discord) are in the ⋮ menu.
 * **Survives rotation**: rotating or folding the phone no longer reloads the page or drops the connection.
 * **Keeps the screen on** while connected, and works offline from cache after the first load.
 * **Locked to hackrf.app**: other links open in your browser, so the USB bridge is never exposed to other sites.
@@ -76,6 +79,14 @@ node scripts/test-polyfill.mjs     # Web Serial polyfill, replaying hackrf.app's
 2. Connect your HackRF/PortaPack to your phone using a high-quality USB OTG cable (or powered Y-cable).
 3. Android asks whether to open **MayhemHub** and allow USB access → tap **OK** (tick *Always* to skip this next time).
 4. The page connects automatically. If it doesn't, tap **Connect** in the MayhemHub status bar or the web UI's own connect button.
+
+<p align="center">
+  <img src="docs/connection-setup.jpg" width="720" alt="PortaPack connected to an Android phone through a powered USB-C hub, with MayhemHub showing the live PortaPack screen" />
+  <br />
+  <em>PortaPack → powered USB-C hub (PD port on a charger) → phone, with MayhemHub mirroring the live screen.</em>
+</p>
+
+### Older screenshots (v.01)
 
 <img width="364" height="814" alt="image" src="https://github.com/user-attachments/assets/256e96fd-7c53-4301-90d7-c7051a38229a" />
 <img width="1080" height="2340" alt="Screenshot_20260706_124834_MayhemHub" src="https://github.com/user-attachments/assets/fb71f512-27b8-4837-af71-708800b02594" />
