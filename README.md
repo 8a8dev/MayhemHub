@@ -10,9 +10,13 @@ This app wraps the web-based remote control panel inside a custom Jetpack Compos
 
 ## 🚀 Key Features
 
-* **Native USB-to-WebView Serial Bridge**: Custom high-speed USB serial bridge (`UsbSerialBridge`) communicating with the CDC ACM class of the HackRF/PortaPack.
-* **Base64 Buffered Pipeline**: High-performance packet buffering and batching to avoid Web JavaScript blocking. Data chunks are aggregated on the native side over a short (12ms) sliding window and transferred to the WebView engine using Base64 chunks to prevent flooding the Web UI thread.
-* **WebSerial API Injection**: Auto-injects standard `navigator.serial` polyfills and triggers native connect/disconnect events, providing out-of-the-box compatibility with the web interface.
+* **Native USB-to-WebView Serial Bridge**: `UsbSerialBridge` talks CDC ACM directly to the PortaPack (`1d50:6018`) over the Android USB Host API. No root, no special browser.
+* **Low-latency data path**: a dedicated high-priority read thread hands every USB packet to the page immediately; bursts are coalesced only while the UI thread is busy, so there is never an artificial delay. Writes are queued on their own USB thread so the page never blocks on a transfer.
+* **Spec-compatible Web Serial polyfill**: `navigator.serial` is installed *before* hackrf.app's scripts run (document-start injection), with real `connect`/`disconnect` events, synchronous `getInfo()`, `getSignals()`/`setSignals()`, and correct close/re-open behaviour.
+* **Plug and play**: plugging in the PortaPack can launch MayhemHub, and the page auto-connects once USB permission is granted (tick *"Always open MayhemHub"* to skip the prompt next time). Unplugging is detected instantly.
+* **Survives rotation**: rotating or folding the phone no longer reloads the page or drops the connection.
+* **Keeps the screen on** while connected, and works offline from cache after the first load.
+* **Locked to hackrf.app**: other links open in your browser, so the USB bridge is never exposed to other sites.
 
 ---
 
@@ -30,7 +34,7 @@ The PortaPack with HackRF consumes significant power (**~500mA**). When active o
 ### How to Fix It
 1. **Use an Externally-Powered Hub / Y-Cable**: Use a USB-C OTG Y-cable or a portable USB-C hub with a **PD Power Delivery port** plugged into a power bank or wall charger. This supplies clean, external 5V power to the HackRF/PortaPack while keeping the data lines connected to your phone.
 2. **Increase Phone Battery Charge**: Keep your phone's battery above 50% (Tested on a Samsung Galaxy 23 FE, the device would not work under 23 percent battery and gave a massively degraded preformance if the portapack is low in battery) Many Android kernels aggressively throttle USB OTG power output when the phone is on low battery.
-5. **Verify Mayhem Settings**: Make sure you are **not** in HackRF mode but in portapack mode.
+3. **Verify Mayhem Settings**: Make sure you are **not** in HackRF mode but in PortaPack mode. MayhemHub shows *"HackRF mode – no serial"* in the status bar if it is.
 
 ---
 
@@ -43,26 +47,35 @@ You can obtain a production-ready APK directly from releases:
 3.  Enjoy.
 
 ### Option 2: Build from Source (Gradle)
-If you have exported this project as a ZIP:
-1. Open the project folder in **Android Studio**.
+1. Open the project folder in **Android Studio** (or install the Android SDK and set `ANDROID_HOME`).
 2. Make sure you have **JDK 17+** configured.
-3. Build and install the debug APK using standard Gradle:
+3. Build the debug APK with the included Gradle wrapper:
    ```bash
-   gradle :app:assembleDebug
+   ./gradlew :app:assembleDebug      # Windows: gradlew.bat :app:assembleDebug
    ```
 4. Find your generated APK at:
    `app/build/outputs/apk/debug/app-debug.apk`
+
+To build a signed release APK, pass your keystore through the environment:
+```bash
+KEYSTORE_PATH=/path/to/upload.jks STORE_PASSWORD=... KEY_PASSWORD=... KEY_ALIAS=upload ./gradlew :app:assembleRelease
+```
+
+### Tests
+```bash
+./gradlew :app:testDebugUnitTest   # Kotlin unit tests
+node scripts/test-polyfill.mjs     # Web Serial polyfill, replaying hackrf.app's call sequence
+```
 
 ---
 
 ## 🔌 Connection Procedure
 1. Enable **USB OTG** in your Android system settings (if your phone doesn't enable it automatically).
 2. Connect your HackRF/PortaPack to your phone using a high-quality USB OTG cable (or powered Y-cable).
-3. Open **MayhemHub**.
-4. A system dialog will prompt you: *"Allow MayhemHub to access the USB device?"* -> tap **OK / Allow**.
-5. Once the page loads, tap **Refresh** or **Connect** at the bottom of the interface to initialize the WebSerial connection and start controlling your screen!
+3. Android asks whether to open **MayhemHub** and allow USB access → tap **OK** (tick *Always* to skip this next time).
+4. The page connects automatically. If it doesn't, tap **Connect** in the MayhemHub status bar or the web UI's own connect button.
 
-6. <img width="364" height="814" alt="image" src="https://github.com/user-attachments/assets/256e96fd-7c53-4301-90d7-c7051a38229a" />
+<img width="364" height="814" alt="image" src="https://github.com/user-attachments/assets/256e96fd-7c53-4301-90d7-c7051a38229a" />
 <img width="1080" height="2340" alt="Screenshot_20260706_124834_MayhemHub" src="https://github.com/user-attachments/assets/fb71f512-27b8-4837-af71-708800b02594" />
 <img width="1080" height="2340" alt="Screenshot_20260706_124812_MayhemHub" src="https://github.com/user-attachments/assets/b7725856-2836-46ee-a9c7-13203f005f21" />
 
